@@ -166,9 +166,29 @@ function cargaDir(dir: string, into: Map<string, Rol>, cfg?: ConfigEquipo, comun
 	}
 }
 
+/**
+ * Carpeta de la factoría. PI_EQUIPO_DIR puede apuntar a:
+ *   - una carpeta de roles (con equipo.json o <rol>.md), o
+ *   - una carpeta de perfiles (github/, jira-bitbucket/…), y EQUIPO_PERFIL elige uno
+ *     (por proyecto en .pi/proyecto.env, o por defecto en ~/.zshenv).
+ */
 export function dirEquipo(): string | undefined {
 	const d = process.env.PI_EQUIPO_DIR;
-	return d ? resolve(d.replace(/^~(?=$|\/)/, process.env.HOME ?? "~")) : undefined;
+	if (!d) return undefined;
+	const base = resolve(d.replace(/^~(?=$|\/)/, process.env.HOME ?? "~"));
+	const perfil = process.env.EQUIPO_PERFIL;
+	if (perfil && /^[\w.-]+$/.test(perfil) && existsSync(join(base, perfil))) return join(base, perfil);
+	if (perfil) console.error(`[equipo] El perfil "${perfil}" no existe en ${base}`);
+	return base;
+}
+
+/** Perfiles disponibles (subcarpetas de PI_EQUIPO_DIR con equipo.json). */
+export function perfilesDisponibles(): string[] {
+	const d = process.env.PI_EQUIPO_DIR;
+	if (!d) return [];
+	const base = resolve(d.replace(/^~(?=$|\/)/, process.env.HOME ?? "~"));
+	if (!existsSync(base)) return [];
+	return readdirSync(base).filter((n) => existsSync(join(base, n, "equipo.json")));
 }
 
 export function cargaRoles(cwd: string, proyectoDeConfianza: boolean): Map<string, Rol> {

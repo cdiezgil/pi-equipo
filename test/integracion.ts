@@ -208,4 +208,58 @@ await s6.prompt("Delegated task:\n[rol: coordinador] [AVISO humano -> coordinado
 const p6 = prompts.at(-1)!;
 assert.ok(p6.includes("Rol: coordinador") && !p6.includes("[rol: coordinador]"), "marca [rol:] en mitad del mensaje");
 s6.dispose();
+
+// 9) Equipo Jira/Bitbucket: carpeta con varios repos, perfil por proyecto, aviso PRDMP-42 y descripción en ADF
+const factoria = mkdtempSync(join(tmpdir(), "equipo-factoria-"));
+mkdirSync(join(factoria, "jira-bitbucket"));
+mkdirSync(join(factoria, "github"));
+writeFileSync(join(factoria, "jira-bitbucket", "programador.md"), "PROGRAMADOR-JIRA");
+writeFileSync(join(factoria, "jira-bitbucket", "_jira.md"), "CONV-JIRA");
+writeFileSync(join(factoria, "jira-bitbucket", "equipo.json"), JSON.stringify({ porDefecto: { escritura: "ninguna" }, roles: { programador: { escritura: "alcance" } } }));
+writeFileSync(join(factoria, "github", "programador.md"), "PROGRAMADOR-GITHUB");
+writeFileSync(join(factoria, "github", "equipo.json"), "{}");
+const pool = mkdtempSync(join(tmpdir(), "equipo-pool-"));
+mkdirSync(join(pool, "bff", "app"), { recursive: true });
+writeFileSync(join(pool, "bff", "app", "x.py"), "x = 1\n");
+writeFileSync(join(pool, "bff", "app", "otro.py"), "o = 1\n");
+execFileSync("git", ["init", "-q"], { cwd: join(pool, "bff") });
+execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "add", "."], { cwd: join(pool, "bff") });
+execFileSync("git", ["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "i"], { cwd: join(pool, "bff") });
+mkdirSync(join(pool, ".pi"));
+writeFileSync(join(pool, ".pi", "proyecto.env"), "JIRA_PROJECT=PRDMP\nEQUIPO_PERFIL=jira-bitbucket\nEQUIPO_COMUNES=_jira.md\n");
+const adfIssue = {
+	key: "PRDMP-42",
+	fields: { description: { type: "doc", content: [
+		{ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Ruta de Impacto Técnico" }] },
+		{ type: "heading", attrs: { level: 3 }, content: [{ type: "text", text: "[MODIFICAR] bff/app/x.py" }] },
+		{ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Fin" }] },
+	] } },
+};
+writeFileSync(join(pool, "PRDMP-42.json"), JSON.stringify(adfIssue));
+process.env.PI_EQUIPO_DIR = factoria;
+process.env.PI_ALCANCE_CMD = "cat {id}.json";
+delete process.env.EQUIPO_PERFIL;
+const l9 = new DefaultResourceLoader({ cwd: pool, agentDir, additionalExtensionPaths: [EXT], noSkills: true, noContextFiles: true });
+await l9.reload();
+const { session: s9 } = await createAgentSession({ cwd: pool, agentDir, modelRuntime, model: faux.getModel(), resourceLoader: l9, sessionManager: SessionManager.inMemory(pool) });
+await s9.bindExtensions?.({} as never);
+s9.subscribe(escucha);
+const r9 = resultados.length;
+faux.setResponses([
+	graba(fauxAssistantMessage([fauxToolCall("edit", { path: "bff/app/x.py", edits: [{ oldText: "x = 1", newText: "x = 2" }] })], { stopReason: "toolUse" })),
+	graba(fauxAssistantMessage([fauxToolCall("edit", { path: "bff/app/otro.py", edits: [{ oldText: "o = 1", newText: "o = 2" }] })], { stopReason: "toolUse" })),
+	graba(fauxAssistantMessage([fauxToolCall("bash", { command: "echo 'o = 9' > bff/app/otro.py" })], { stopReason: "toolUse" })),
+	graba(fauxAssistantMessage([fauxText("[AVISO programador -> coordinador] DEV READY PRDMP-42")])),
+	graba(fauxAssistantMessage([fauxToolCall("bash", { command: "git -C bff checkout -- app/otro.py" })], { stopReason: "toolUse" })),
+	graba(fauxAssistantMessage([fauxText("Revertido")])),
+]);
+await s9.prompt("Delegated task:\n[AVISO coordinador -> programador] DESARROLLAR PRDMP-42");
+const p9 = prompts[prompts.length - 6];
+assert.ok(p9.includes("PROGRAMADOR-JIRA") && !p9.includes("PROGRAMADOR-GITHUB"), "perfil jira-bitbucket elegido por el proyecto");
+assert.ok(p9.includes("CONV-JIRA"), "convenciones del perfil");
+assert.equal(resultados[r9].error, false, "edita lo que dice la Ruta (ADF de Jira)");
+assert.equal(resultados[r9 + 1].error, true, "bloquea fuera de la Ruta");
+assert.ok(prompts.at(-2)!.includes("Has modificado ficheros que no puedes tocar") && prompts.at(-2)!.includes("bff/app/otro.py"), "comprobación git en carpeta con varios repos");
+assert.equal(readFileSync(join(pool, "bff", "app", "otro.py"), "utf-8"), "o = 1\n");
+s9.dispose();
 console.log("ok: integración");

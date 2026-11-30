@@ -30,7 +30,7 @@ const adf = JSON.stringify({
 		description: { type: "doc", content: [{ type: "codeBlock", attrs: { language: "alcance" }, content: [{ type: "text", text: "src/x/**\nsrc/y.ts" }] }] },
 	},
 });
-assert.deepEqual(extraeBloqueAlcance(adf), ["src/x/**", "src/y.ts"]);
+assert.deepEqual(extraeAlcance(adf), ["src/x/**", "src/y.ts"]);
 assert.deepEqual(extraeBloqueAlcance("bla {code:alcance}\nsrc/z.ts\n{code}"), ["src/z.ts"]);
 console.log("ok: jira");
 
@@ -79,3 +79,30 @@ assert.equal(expande("agentes-${EQUIPO_USUARIO}", { EQUIPO_USUARIO: "ana" }), "a
 assert.equal(expande("$A/$B", { A: "x", B: "y" }), "x/y");
 assert.equal(expande("agentes-${NADA}", {}), "agentes-");
 console.log("ok: expansión");
+
+// Jira: descripción en ADF con la Ruta de Impacto como encabezados y párrafos
+const h = (level: number, text: string) => ({ type: "heading", attrs: { level }, content: [{ type: "text", text }] });
+const p = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+const jira = JSON.stringify({
+	key: "PRDMP-42",
+	fields: {
+		description: {
+			type: "doc",
+			content: [
+				h(2, "Alcance"),
+				p("algo"),
+				h(2, "Ruta de Impacto Técnico"),
+				p("Repositorio: bff"),
+				h(3, "[MODIFICAR] bff/app/services/auth_service.py"),
+				{ type: "bulletList", content: [{ type: "listItem", content: [p("Test asociado: bff/tests/test_auth_service.py [MODIFICAR]")] }] },
+				h(3, "[SOLO LECTURA] bff/app/core/provider_client.py"),
+				h(2, "Contrato de Interfaz"),
+			],
+		},
+		comment: { comments: [{ body: { type: "doc", content: [p("comentario")] } }] },
+	},
+});
+assert.deepEqual(extraeAlcance(jira), ["bff/app/services/auth_service.py", "bff/tests/test_auth_service.py"]);
+// Jira con descripción en texto plano (Markdown literal)
+assert.deepEqual(extraeAlcance(JSON.stringify({ fields: { description: "## Ruta de Impacto Técnico\n### [CREAR] web/a.ts\n## Fin" } })), ["web/a.ts"]);
+console.log("ok: jira adf");

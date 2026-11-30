@@ -26,7 +26,11 @@ export const VARIABLES_POR_DEFECTO = [
 	"GH_REPO",
 	"AGENTS_LABEL",
 	"EQUIPO_COMUNES",
+	"EQUIPO_PERFIL",
 ];
+
+/** Siempre permitidas: eligen qué parte de la factoría usa el proyecto (solo dentro de PI_EQUIPO_DIR). */
+export const VARIABLES_SIEMPRE = ["EQUIPO_COMUNES", "EQUIPO_PERFIL"];
 
 export function parseEnv(texto: string): Record<string, string> {
 	const out: Record<string, string> = {};
@@ -61,7 +65,7 @@ export function leeProyecto(raiz: string, permitidas: string[]): DatosProyecto |
 	const fichero = join(raiz, CONFIG_DIR_NAME, FICHERO_PROYECTO);
 	if (!existsSync(fichero)) return undefined;
 	const todas = parseEnv(readFileSync(fichero, "utf-8"));
-	const ok = new Set(permitidas);
+	const ok = new Set([...permitidas, ...VARIABLES_SIEMPRE]);
 	const aplicadas: Record<string, string> = {};
 	const rechazadas: string[] = [];
 	for (const [k, v] of Object.entries(todas)) {

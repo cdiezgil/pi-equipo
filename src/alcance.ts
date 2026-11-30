@@ -88,31 +88,6 @@ export function guardaAlcance(raiz: string, patrones: string[], origen: string):
 	writeFileSync(f, `${cabecera}${patrones.join("\n")}\n`, "utf-8");
 }
 
-/** Bloques de código con lenguaje "alcance" dentro de JSON con ADF (Jira: acli --json). */
-function bloquesADF(nodo: unknown, salida: string[]): void {
-	if (Array.isArray(nodo)) {
-		for (const n of nodo) bloquesADF(n, salida);
-		return;
-	}
-	if (!nodo || typeof nodo !== "object") return;
-	const o = nodo as { type?: unknown; attrs?: { language?: unknown }; content?: unknown };
-	if (o.type === "codeBlock" && /^(pi-)?alcance$/i.test(String(o.attrs?.language ?? ""))) {
-		const partes: string[] = [];
-		const texto = (n: unknown): void => {
-			if (Array.isArray(n)) n.forEach(texto);
-			else if (n && typeof n === "object") {
-				const t = n as { text?: unknown; content?: unknown };
-				if (typeof t.text === "string") partes.push(t.text);
-				texto(t.content);
-			}
-		};
-		texto(o.content);
-		salida.push(partes.join(""));
-		return;
-	}
-	for (const v of Object.values(o)) bloquesADF(v, salida);
-}
-
 /** Devuelve el último bloque ```alcance``` (o ```pi-alcance```) de un texto, Markdown o JSON de Jira. */
 export function extraeBloqueAlcance(texto: string): string[] | undefined {
 	const re = /```(?:pi-)?alcance[^\n]*\n([\s\S]*?)```/gi;
@@ -120,15 +95,6 @@ export function extraeBloqueAlcance(texto: string): string[] | undefined {
 	for (const m of texto.matchAll(re)) ultimo = m[1];
 	// Jira Server/wiki: {code:alcance} ... {code}
 	for (const m of texto.matchAll(/\{code:(?:pi-)?alcance[^}]*\}([\s\S]*?)\{code\}/gi)) ultimo = m[1];
-	if (ultimo === undefined && /^\s*[[{]/.test(texto)) {
-		try {
-			const adf: string[] = [];
-			bloquesADF(JSON.parse(texto), adf);
-			ultimo = adf.at(-1);
-		} catch {
-			// no es JSON
-		}
-	}
 	if (ultimo === undefined) return undefined;
 	const patrones = parsePatrones(ultimo);
 	return patrones.length > 0 ? patrones : undefined;
@@ -193,7 +159,62 @@ export function extraeRutaDeImpacto(texto: string): string[] | undefined {
 	return unicas.length > 0 ? unicas : undefined;
 }
 
-/** Alcance de un issue: bloque ```alcance``` si lo hay; si no, la Ruta de Impacto Técnico. */
+/** Convierte un documento ADF de Jira (o un nodo) en texto con forma de Markdown. */
+export function adfATexto(nodo: unknown): string {
+	if (Array.isArray(nodo)) return nodo.map(adfATexto).join("");
+	if (!nodo || typeof nodo !== "object") return "";
+	const n = nodo as { type?: string; text?: string; attrs?: Record<string, unknown>; content?: unknown[] };
+	const hijos = () => adfATexto(n.content ?? []);
+	switch (n.type) {
+		case "text":
+			return n.text ?? "";
+		case "hardBreak":
+			return "\n";
+		case "heading":
+			return `${"#".repeat(Number(n.attrs?.level ?? 2))} ${hijos()}\n\n`;
+		case "paragraph":
+			return `${hijos()}\n\n`;
+		case "codeBlock":
+			return `\`\`\`${String(n.attrs?.language ?? "")}\n${hijos()}\n\`\`\`\n\n`;
+		case "listItem":
+			return `- ${hijos().replace(/\n\n$/, "")}\n`;
+		case "bulletList":
+		case "orderedList":
+			return `${hijos()}\n`;
+		default:
+			return hijos();
+	}
+}
+
+/** Texto legible de una respuesta JSON de Jira (acli --json): documentos ADF y textos de descripción y comentarios. */
+export function textoDeJson(json: unknown): string {
+	const partes: string[] = [];
+	const visita = (v: unknown, clave = ""): void => {
+		if (Array.isArray(v)) return v.forEach((x) => visita(x, clave));
+		if (v && typeof v === "object") {
+			const o = v as { type?: unknown };
+			if (o.type === "doc") {
+				partes.push(adfATexto(v));
+				return;
+			}
+			for (const [k, x] of Object.entries(v)) visita(x, k);
+			return;
+		}
+		if (typeof v === "string" && /^(description|body|renderedBody)$/i.test(clave)) partes.push(v);
+	};
+	visita(json);
+	return partes.join("\n\n");
+}
+
+/** Alcance de un issue: bloque ```alcance``` si lo hay; si no, la Ruta de Impacto Técnico. Acepta Markdown o JSON de Jira. */
 export function extraeAlcance(texto: string): string[] | undefined {
-	return extraeBloqueAlcance(texto) ?? extraeRutaDeImpacto(texto);
+	let t = texto;
+	if (/^\s*[[{]/.test(texto)) {
+		try {
+			t = textoDeJson(JSON.parse(texto));
+		} catch {
+			// no es JSON
+		}
+	}
+	return extraeBloqueAlcance(t) ?? extraeRutaDeImpacto(t);
 }

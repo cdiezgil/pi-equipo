@@ -16,8 +16,8 @@
  *   - /alcance fichero <ruta>, /alcance limpiar, /alcance (ver el actual)
  */
 
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { CONFIG_DIR_NAME, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
 	Alcance,
@@ -44,7 +44,12 @@ const RE_MARCA_ROL = /\[rol:\s*([\p{L}\w-]+)\s*\]\s*/iu;
 const RE_DESTINO_AVISO = /\[AVISO\s+[^\]]*?->\s*([\p{L}\w-]+)\s*\]/iu;
 const RE_MARCA_ISSUE = /\[issue:\s*([A-Za-z0-9_-]+)\s*\]/i;
 const RE_ID_SEGURO = /^[A-Za-z0-9_-]+$/;
-const RE_AVISO = /\[AVISO [^\]]*\][^#\n]*#([A-Za-z0-9_-]+)/;
+/** Issue de un aviso: "#42" (GitHub) o "PRDMP-42" (Jira) */
+const RE_AVISO = /\[AVISO [^\]]*\][^\n]*?(?:#([A-Za-z0-9_-]+)|\b([A-Z][A-Z0-9]+-\d+)\b)/;
+const idDeAviso = (t: string): string | undefined => {
+	const m = t.match(RE_AVISO);
+	return m ? (m[1] ?? m[2]) : undefined;
+};
 
 export default function equipo(pi: ExtensionAPI): void {
 	let roles = new Map<string, Rol>();
@@ -75,11 +80,23 @@ export default function equipo(pi: ExtensionAPI): void {
 		return r.code === 0 ? r.stdout : undefined;
 	}
 
+	/** Cambios en el repo, o en cada repo de la carpeta si el proyecto agrupa varios (equipo multi-repo). */
 	async function ficherosCambiados(): Promise<string[] | undefined> {
-		if (!esGit) return undefined;
-		const out = await git(["status", "--porcelain", "-z", "--untracked-files=all"], raiz);
-		if (out === undefined) return undefined;
-		return parseGitStatus(out).filter((f) => !esFicheroInterno(f) && !ignorados.permite(f));
+		const filtra = (fs: string[]) => fs.filter((f) => !esFicheroInterno(f) && !ignorados.permite(f));
+		if (esGit) {
+			const out = await git(["status", "--porcelain", "-z", "--untracked-files=all"], raiz);
+			return out === undefined ? undefined : filtra(parseGitStatus(out));
+		}
+		const subrepos = readdirSync(raiz, { withFileTypes: true })
+			.filter((d) => d.isDirectory() && existsSync(join(raiz, d.name, ".git")))
+			.map((d) => d.name);
+		if (subrepos.length === 0) return undefined;
+		const todos: string[] = [];
+		for (const r of subrepos) {
+			const out = await git(["status", "--porcelain", "-z", "--untracked-files=all"], join(raiz, r));
+			if (out !== undefined) todos.push(...parseGitStatus(out).map((f) => `${r}/${f}`));
+		}
+		return filtra(todos);
 	}
 
 	function actualizaEstado(ctx: ExtensionContext): void {
@@ -330,10 +347,10 @@ export default function equipo(pi: ExtensionAPI): void {
 
 		// [issue: N] explícito, o el "#N" de un aviso de la factoría: [AVISO x -> programador] DESARROLLAR #N
 		const marcaIssue = texto.match(RE_MARCA_ISSUE);
-		const idIssue = marcaIssue?.[1] ?? texto.match(RE_AVISO)?.[1];
+		const idIssue = marcaIssue?.[1] ?? idDeAviso(texto);
 		if (idIssue && rol?.escritura === "alcance" && !alcance && rol.alcanceFijo.length === 0) await cargaAlcanceDeIssue(idIssue, ctx);
 		// La marca [issue: N] es para pi-equipo: se quita si el mensaje ya cita #N, para no romper el formato de los avisos
-		if (marcaIssue && texto.includes(`#${marcaIssue[1]}`)) {
+		if (marcaIssue && (texto.includes(`#${marcaIssue[1]}`) || /-\d+$/.test(marcaIssue[1]) && texto.replace(marcaIssue[0], "").includes(marcaIssue[1]))) {
 			texto = texto.replace(marcaIssue[0], "").replace(/^\s+/, "");
 			cambiado = true;
 		}
@@ -352,12 +369,13 @@ export default function equipo(pi: ExtensionAPI): void {
 			if (marca) await aplicaRol(marca, ctx, { guardar: true, modelo: false });
 			else await rolDesdeAviso(event.prompt, ctx);
 			if (rol && (rol as Rol).escritura === "alcance" && !alcance && (rol as Rol).alcanceFijo.length === 0) {
-				const id = event.prompt.match(RE_MARCA_ISSUE)?.[1] ?? event.prompt.match(RE_AVISO)?.[1];
+				const id = event.prompt.match(RE_MARCA_ISSUE)?.[1] ?? idDeAviso(event.prompt);
 				if (id) await cargaAlcanceDeIssue(id, ctx);
 			}
 		}
 		if (proyecto && Object.keys(proyecto.aplicadas).length > 0) {
-			const datos = { ...proyecto.aplicadas, ...(process.env.EQUIPO_USUARIO ? { EQUIPO_USUARIO: process.env.EQUIPO_USUARIO } : {}) };
+			const datos: Record<string, string> = { ...proyecto.aplicadas };
+			for (const k of ["EQUIPO_USUARIO", "EQUIPO_EMAIL"]) if (process.env[k]) datos[k] = process.env[k] as string;
 			event.systemPromptOptions.sections.proyecto = `Datos de este proyecto (también están en las variables de entorno):\n${Object.entries(
 				datos,
 			)
@@ -389,7 +407,7 @@ export default function equipo(pi: ExtensionAPI): void {
 	/** Variables que los comandos del agente deben ver siempre (aunque Pi reutilice una shell anterior). */
 	function exportsDelProyecto(): string {
 		const vars: Record<string, string> = { ...(proyecto?.aplicadas ?? {}) };
-		for (const k of ["EQUIPO_USUARIO", "POOL_DIR", "PI_EQUIPO_DIR"]) if (process.env[k]) vars[k] = process.env[k] as string;
+		for (const k of ["EQUIPO_USUARIO", "EQUIPO_EMAIL", "POOL_DIR", "PI_EQUIPO_DIR"]) if (process.env[k]) vars[k] = process.env[k] as string;
 		const q = (v: string) => `'${v.replace(/'/g, "'\\''")}'`;
 		return Object.entries(vars)
 			.map(([k, v]) => `export ${k}=${q(v)}`)

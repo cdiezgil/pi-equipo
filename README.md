@@ -70,7 +70,7 @@ Ponla en `~/.zshrc` y después usa `/alcance issue PROJ-123` o `[issue: PROJ-123
 Si ya tienes una carpeta `agents/` con un `.md` por rol y convenciones comunes (`_jira.md`, `_bitbucket.md`…), pi-equipo la usa tal cual. Apunta `PI_EQUIPO_DIR` a esa carpeta y pasa a ocurrir esto:
 
 - Cada `<rol>.md` es un rol. Los ficheros que empiezan por `_` se añaden a **todos** los roles, igual que hacían los `--append-system-prompt`.
-- `agents/equipo.json` fija por rol el modelo, el razonamiento y qué puede escribir (sustituye a `modelo_de_rol()` del script). Tienes uno listo en `factoria/equipo.json`.
+- `agents/equipo.json` fija por rol el modelo, el razonamiento y qué puede escribir (sustituye a `modelo_de_rol()` del script). Tienes ejemplos en el repo factoria-agentes.
 - Los roles de serie del paquete no se cargan: solo los tuyos.
 - Con una clave de Jira (`PRDMP-123`), `/alcance issue PRDMP-123` usa `acli` directamente y lee el bloque de código `alcance` de la descripción o de los comentarios.
 - La comprobación con git ignora `graphify-out/` y lo que añadas a `"ignorar"`.
@@ -88,7 +88,7 @@ BB_REPO=mutuactivos
 pi-equipo los carga como variables de entorno al abrir la sesión, así que `acli` y tus scripts los ven igual que con tmux. También se añaden al system prompt. Por seguridad, un repo solo puede fijar `JIRA_PROJECT`, `BB_WORKSPACE`, `BB_REPO`, `GH_REPO`, `AGENTS_LABEL` y `EQUIPO_COMUNES`.
 
 `EQUIPO_COMUNES` elige qué convenciones de la factoría usa el proyecto, y así el mismo equipo sirve para GitHub o para Jira:
-`EQUIPO_COMUNES=_github.md,_alcance.md` o `EQUIPO_COMUNES=_jira.md,_github.md,_alcance.md`. En `factoria/proyecto.env.ejemplo` tienes las tres combinaciones. Para permitir otras, añade `"variablesProyecto": [...]` a `equipo.json`.
+`EQUIPO_COMUNES=_github.md,_alcance.md` o `EQUIPO_COMUNES=_jira.md,_github.md,_alcance.md`. `nuevo-proyecto.sh` (en factoria-agentes) lo genera según el perfil. Para permitir otras, añade `"variablesProyecto": [...]` a `equipo.json`.
 
 ### Varias personas en el mismo repo
 
@@ -103,7 +103,7 @@ pi-equipo rellena `EQUIPO_USUARIO` con tu usuario de GitHub (`gh api user`), o c
 ### Estructura recomendada
 
 ```
-~/Projects/factoria/           una para todos los proyectos
+~/Projects/factoria-agentes/   una para todos los proyectos
 ├── start_t3_foundry.sh
 └── agents/                    roles, _*.md comunes, equipo.json
 
@@ -112,16 +112,11 @@ pi-equipo rellena `EQUIPO_USUARIO` con tu usuario de GitHub (`gh api user`), o c
 └── .pi/proyecto.env           clave de Jira, workspace y repo de Bitbucket
 ```
 
-En la carpeta `factoria/`:
+Los scripts de instalación y de alta de proyectos están en el repo **factoria-agentes** (`scripts/`).
 
-| Fichero | Para qué |
-|---|---|
-| `equipo.json` | Cópialo a `agents/`. Mismos modelos y razonamiento que tu `modelo_de_rol()` |
-| `_github.md` | Cópialo a `agents/`. Convenciones para issues y PRs con `gh` |
-| `_alcance.md` | Cópialo a `agents/`. Explica a todos los roles cómo funciona el bloque `alcance` |
-| `start_agents_foundry.sh` | Tu script de tmux, simplificado: ahora solo lanza `pi` con `POOL_ROL` y `PI_EQUIPO_DIR` |
-| `start_t3_foundry.sh` | Arranca T3 Code con el mismo entorno (az, acli, Bitbucket, certificados) |
-| `proyecto.env.ejemplo` | Plantilla del `.pi/proyecto.env` de cada repo |
+## Perfiles: varias factorías en una
+
+`PI_EQUIPO_DIR` puede apuntar a una carpeta con varios perfiles (por ejemplo `github/` y `jira-bitbucket/`, cada uno con su `equipo.json`). El perfil se elige con `EQUIPO_PERFIL`: por defecto en `~/.zshenv` y por proyecto en `.pi/proyecto.env`. Así la misma persona usa el perfil de Jira en los proyectos del equipo y el de GitHub en los suyos. La factoría del equipo está en el repo **factoria-agentes**, con los scripts de instalación (`instalar_equipo.sh`, `instalar_foundry.sh`, `nuevo-proyecto.sh`).
 
 ## Personalizar los roles
 
