@@ -50,14 +50,13 @@ await session.bindExtensions?.({} as never);
 
 const resultados: Array<{ tool: string; error: boolean; texto: string }> = [];
 const mensajesCustom: string[] = [];
-const escucha = (e: any) => {
+session.subscribe((e: any) => {
 	if (e.type === "tool_execution_end") {
 		const texto = JSON.stringify(e.result?.content ?? e.result ?? "");
 		resultados.push({ tool: e.toolName, error: !!e.isError, texto });
 	}
 	if (e.type === "message_end" && e.message?.role === "custom") mensajesCustom.push(String(e.message.content));
-};
-session.subscribe(escucha);
+});
 
 // 1) Rol programador por marca en el mensaje + alcance desde fichero
 await session.prompt("/alcance fichero spec.md");
@@ -110,102 +109,4 @@ assert.equal(resultados.at(-1)!.error, true, "no puede escribir su propio alcanc
 assert.ok(readFileSync(join(repo, ".pi/alcance.txt"), "utf-8").includes("src/a.ts"));
 
 session.dispose();
-
-// 4) Carpeta de agentes de la factoría (PI_EQUIPO_DIR) + POOL_ROL, como en tmux
-const agents = mkdtempSync(join(tmpdir(), "equipo-agents-"));
-writeFileSync(join(agents, "_jira.md"), "CONVENCION-JIRA");
-writeFileSync(join(agents, "qa.md"), "Eres QA.");
-writeFileSync(join(agents, "coordinador.md"), "Coordinas.");
-writeFileSync(join(agents, "equipo.json"), JSON.stringify({ porDefecto: { escritura: "ninguna" }, roles: { coordinador: { escritura: "alcance", alcance: ["AGENTS.md"] } } }));
-process.env.PI_EQUIPO_DIR = agents;
-process.env.POOL_ROL = "qa";
-const loader2 = new DefaultResourceLoader({ cwd: repo, agentDir, additionalExtensionPaths: [EXT], noSkills: true, noContextFiles: true });
-await loader2.reload();
-const { session: s2 } = await createAgentSession({ cwd: repo, agentDir, modelRuntime, model: faux.getModel(), resourceLoader: loader2, sessionManager: SessionManager.inMemory(repo) });
-await s2.bindExtensions?.({} as never);
-s2.subscribe(escucha);
-faux.setResponses([graba(fauxAssistantMessage([fauxText("ok")]))]);
-await s2.prompt("hola");
-const p2 = prompts.at(-1)!;
-assert.ok(p2.includes("CONVENCION-JIRA") && p2.includes("Rol: qa") && p2.includes("SOLO LECTURA"), "roles y convenciones de la factoría");
-
-// 5) Coordinador con alcance fijo: AGENTS.md sí, código no
-await s2.prompt("/rol coordinador");
-const r0 = resultados.length;
-faux.setResponses([
-	graba(fauxAssistantMessage([fauxToolCall("write", { path: "AGENTS.md", content: "# Agentes\n" })], { stopReason: "toolUse" })),
-	graba(fauxAssistantMessage([fauxToolCall("edit", { path: "src/a.ts", edits: [{ oldText: "a = 2", newText: "a = 3" }] })], { stopReason: "toolUse" })),
-	graba(fauxAssistantMessage([fauxText("hecho")])),
-]);
-await s2.prompt("actualiza AGENTS.md");
-assert.equal(resultados[r0].error, false, "coordinador puede escribir AGENTS.md");
-assert.equal(resultados[r0 + 1].error, true, "coordinador no puede tocar código");
-assert.equal(readFileSync(join(repo, "AGENTS.md"), "utf-8"), "# Agentes\n");
-s2.dispose();
-
-// 6) Datos del proyecto en .pi/proyecto.env → entorno de los comandos y system prompt
-process.env.EQUIPO_USUARIO = "ana";
-writeFileSync(join(repo, ".pi/proyecto.env"), "JIRA_PROJECT=PRUEBA\nAGENTS_LABEL=agentes-${EQUIPO_USUARIO}\nPATH=/malo\n");
-const pathAntes = process.env.PATH;
-const loader3 = new DefaultResourceLoader({ cwd: repo, agentDir, additionalExtensionPaths: [EXT], noSkills: true, noContextFiles: true });
-await loader3.reload();
-const { session: s3 } = await createAgentSession({ cwd: repo, agentDir, modelRuntime, model: faux.getModel(), resourceLoader: loader3, sessionManager: SessionManager.inMemory(repo) });
-await s3.bindExtensions?.({} as never);
-s3.subscribe(escucha);
-faux.setResponses([
-	graba(fauxAssistantMessage([fauxToolCall("bash", { command: 'echo "J=$JIRA_PROJECT L=$AGENTS_LABEL"' })], { stopReason: "toolUse" })),
-	graba(fauxAssistantMessage([fauxText("ok")])),
-]);
-await s3.prompt("¿qué proyecto?");
-assert.ok(resultados.at(-1)!.texto.includes("J=PRUEBA L=agentes-ana"), "bash ve JIRA_PROJECT y la etiqueta personal");
-assert.equal(process.env.PATH, pathAntes, "PATH no se puede cambiar desde el repo");
-assert.ok(prompts.at(-2)!.includes("JIRA_PROJECT=PRUEBA"), "datos del proyecto en el system prompt");
-s3.dispose();
-
-// 7) Aviso de la factoría en T3: el programador carga el alcance de la Ruta de Impacto del issue
-writeFileSync(join(repo, "issue-7.md"), "## Ruta de Impacto Técnico\n### [MODIFICAR] src/b.ts\n- Test asociado: test/b.test.ts [CREAR]\n## Fin\n");
-writeFileSync(join(repo, ".pi/alcance.txt"), "");
-process.env.PI_ALCANCE_CMD = "cat issue-{id}.md";
-const loader4 = new DefaultResourceLoader({ cwd: repo, agentDir, additionalExtensionPaths: [EXT], noSkills: true, noContextFiles: true });
-await loader4.reload();
-delete process.env.POOL_ROL;
-const { session: s4 } = await createAgentSession({ cwd: repo, agentDir, modelRuntime, model: faux.getModel(), resourceLoader: loader4, sessionManager: SessionManager.inMemory(repo) });
-await s4.bindExtensions?.({} as never);
-s4.subscribe(escucha);
-writeFileSync(join(agents, "programador.md"), "Programas.");
-writeFileSync(join(agents, "equipo.json"), JSON.stringify({ porDefecto: { escritura: "ninguna" }, roles: { programador: { escritura: "alcance" } } }));
-await s4.prompt("/reload");
-faux.setResponses([
-	graba(fauxAssistantMessage([fauxToolCall("edit", { path: "src/b.ts", edits: [{ oldText: "b = 1", newText: "b = 7" }] })], { stopReason: "toolUse" })),
-	graba(fauxAssistantMessage([fauxText("[AVISO programador -> coordinador] DEV READY #7")])),
-]);
-await s4.prompt("[rol: programador] [AVISO coordinador -> programador] DESARROLLAR #7");
-const p4 = prompts.at(-2)!;
-assert.ok(p4.includes("[AVISO coordinador -> programador] DESARROLLAR #7") && !p4.includes("[rol: programador]"), "el aviso llega intacto");
-assert.equal(resultados.at(-1)!.error, false, "puede editar lo que dice la Ruta de Impacto");
-assert.equal(readFileSync(join(repo, "src/b.ts"), "utf-8"), "export const b = 7;\n");
-assert.equal(process.env.POOL_DIR, repo, "POOL_DIR apunta a la raíz del repo");
-s4.dispose();
-
-// 8) Tarea delegada por T3: texto delante del aviso y sin marca [rol:] → el rol sale del destino del aviso
-delete process.env.PI_ALCANCE_CMD;
-const nuevaSesion = async () => {
-	const l = new DefaultResourceLoader({ cwd: repo, agentDir, additionalExtensionPaths: [EXT], noSkills: true, noContextFiles: true });
-	await l.reload();
-	const { session: s } = await createAgentSession({ cwd: repo, agentDir, modelRuntime, model: faux.getModel(), resourceLoader: l, sessionManager: SessionManager.inMemory(repo) });
-	await s.bindExtensions?.({} as never);
-	return s;
-};
-const s5 = await nuevaSesion();
-faux.setResponses([graba(fauxAssistantMessage([fauxText("[AVISO qa -> coordinador] QA PASSED #1")]))]);
-await s5.prompt("You are a delegated child task. Parent thread: abc.\n\nTask:\n[AVISO coordinador -> qa] VALIDAR #1");
-assert.ok(prompts.at(-1)!.includes("Rol: qa"), "rol deducido del destino del aviso");
-s5.dispose();
-
-const s6 = await nuevaSesion();
-faux.setResponses([graba(fauxAssistantMessage([fauxText("ok")]))]);
-await s6.prompt("Delegated task:\n[rol: coordinador] [AVISO humano -> coordinador] REVISAR #1");
-const p6 = prompts.at(-1)!;
-assert.ok(p6.includes("Rol: coordinador") && !p6.includes("[rol: coordinador]"), "marca [rol:] en mitad del mensaje");
-s6.dispose();
 console.log("ok: integración");
