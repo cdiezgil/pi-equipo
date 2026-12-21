@@ -1,0 +1,19 @@
+{
+  "comunes": ["_github_issues.md", "_github.md", "_t3.md"],
+  "porDefecto": {
+    "razonamiento": "medium",
+    "escritura": "ninguna"
+  },
+  "roles": {
+    "coordinador": {
+      "razonamiento": "medium",
+      "escritura": "alcance",
+      "alcance": ["AGENTS.md", "DESIGN.md", "CLAUDE.md", "docs/**"]
+    },
+    "analista":    { "razonamiento": "high", "modelo": "anthropic/claude-opus-5-5" },
+    "programador": { "razonamiento": "high", "escritura": "alcance", "modelo": "anthropic/claude-opus-5-5" },
+    "cyber":       { "razonamiento": "high", "modelo": "anthropic/claude-opus-5-5" },
+    "qa":          { "razonamiento": "medium", "modelo": "anthropic/claude-sonnet-5-5" }
+  },
+  "ignorar": ["graphify-out/**"]
+}
