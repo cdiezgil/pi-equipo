@@ -1,26 +1,23 @@
 #!/bin/bash
 # Instala el equipo de agentes en macOS o Linux/WSL (portátil de empresa incluido: sin brew ni sudo).
 #
-# Requisitos: tener en ~/Projects las carpetas "factoria-agentes" (esta) y "pi-equipo",
-# y Node.js 22.19+ instalado con nvm. Se puede ejecutar varias veces sin duplicar nada.
+# Requisitos: Node.js 22.19+ instalado con nvm. Se puede ejecutar varias veces sin duplicar nada.
 #
-# Uso: bash ~/Projects/factoria-agentes/scripts/instalar_equipo.sh [--perfil jira-bitbucket|github] [--actualizar] [--pi-equipo RUTA]
+# Uso: bash ~/Projects/pi-equipo/scripts/instalar_equipo.sh [--perfil jira-bitbucket|github] [--actualizar]
 #   --actualizar   actualiza Pi y sus extensiones aunque ya estén instalados
-#   --pi-equipo    carpeta de pi-equipo si no está junto a factoria-agentes
 set -u
-FACTORIA="$(cd "$(dirname "$0")/.." && pwd)"
-PI_EQUIPO="${PI_EQUIPO_PATH:-$(cd "$FACTORIA/.." && pwd)/pi-equipo}"
+PI_EQUIPO="$(cd "$(dirname "$0")/.." && pwd)"   # raíz del repo: extensión, perfiles y scripts
+FACTORIA="$PI_EQUIPO/perfiles"
 PERFIL="jira-bitbucket"; ACTUALIZAR=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --perfil) PERFIL="${2:-}"; shift 2 ;;
     --actualizar) ACTUALIZAR=1; shift ;;
-    --pi-equipo) PI_EQUIPO="${2:-}"; shift 2 ;;
-    -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Opción desconocida: $1"; exit 1 ;;
   esac
 done
-[ -d "$FACTORIA/$PERFIL" ] || { echo "Perfil desconocido: '$PERFIL' (disponibles: $(cd "$FACTORIA" && ls -d */ | grep -v scripts | tr -d / | tr '\n' ' '))"; exit 1; }
+[ -d "$FACTORIA/$PERFIL" ] || { echo "Perfil desconocido: '$PERFIL' (disponibles: $(cd "$FACTORIA" && ls -d */ | tr -d / | tr '\n' ' '))"; exit 1; }
 ENVFILE="$HOME/.equipo.env"
 SO="$(uname -s)"; grep -qi microsoft /proc/version 2>/dev/null && SO="WSL"
 ok()  { echo "  [ok] $*"; }
@@ -85,7 +82,7 @@ if [ "$(printf '%s\n1.4\n' "$PI_V" | sort -V | head -1)" = "1.4" ]; then ok "pi 
 else mal "pi $PI_V es anterior a 1.4: ejecuta 'pi update' y repite"; exit 1; fi
 
 echo "== 4. pi-equipo"
-[ -d "$PI_EQUIPO/src" ] || { mal "No encuentro $PI_EQUIPO (clónalo o descomprímelo junto a factoria-agentes)"; exit 1; }
+[ -d "$PI_EQUIPO/src" ] || { mal "No encuentro $PI_EQUIPO (¿has clonado el repo completo?)"; exit 1; }
 if pi list 2>/dev/null | grep -q "pi-equipo"; then ok "ya instalado"
 else pi install "$PI_EQUIPO" && ok "instalado" || { mal "no pude instalar pi-equipo"; exit 1; }; fi
 
@@ -121,8 +118,8 @@ done
 ok "entorno en $ENVFILE"
 echo "== 7. Comandos 'equipo' y 'nuevo-proyecto'"
 mkdir -p "$HOME/.local/bin"
-printf '#!/bin/bash\nexec "%s/scripts/start_t3.sh" "$@"\n' "$FACTORIA" > "$HOME/.local/bin/equipo"
-printf '#!/bin/bash\nexec "%s/scripts/nuevo-proyecto.sh" "$@"\n' "$FACTORIA" > "$HOME/.local/bin/nuevo-proyecto"
+printf '#!/bin/bash\nexec "%s/scripts/start_t3.sh" "$@"\n' "$PI_EQUIPO" > "$HOME/.local/bin/equipo"
+printf '#!/bin/bash\nexec "%s/scripts/nuevo-proyecto.sh" "$@"\n' "$PI_EQUIPO" > "$HOME/.local/bin/nuevo-proyecto"
 chmod +x "$HOME/.local/bin/equipo" "$HOME/.local/bin/nuevo-proyecto"
 ok "~/.local/bin/equipo y ~/.local/bin/nuevo-proyecto"
 

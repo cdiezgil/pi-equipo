@@ -1,8 +1,8 @@
 #!/bin/bash
 # Arranca T3 Code con el entorno de la factoría. Lánzalo desde la carpeta del proyecto
 # (T3 crea ahí el proyecto si no existe). Uso: equipo [opciones de t3]
-FACTORIA="$(cd "$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")/.." && pwd)"
-export PI_EQUIPO_DIR="${PI_EQUIPO_DIR:-$FACTORIA}"
+RAIZ="$(cd "$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")/.." && pwd)"
+export PI_EQUIPO_DIR="${PI_EQUIPO_DIR:-$RAIZ/perfiles}"
 export PATH="$HOME/.local/bin:$PATH"
 unset POOL_ROL POOL_TMUX_SESSION POOL_DIR
 

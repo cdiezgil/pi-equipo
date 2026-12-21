@@ -1,13 +1,13 @@
 # Instalación del equipo de agentes
 
-Guía completa de `scripts/instalar_equipo.sh`. Para un resumen, mira el [README](README.md).
+Guía completa de `scripts/instalar_equipo.sh`. Para un resumen, mira el [README](README.md). Todo vive en este repo: la extensión (`src/`), los perfiles de roles (`perfiles/`) y los scripts (`scripts/`).
 
 ## Requisitos
 
 | Qué | Detalle |
 |---|---|
 | Sistema | macOS, Linux o WSL. No usa brew ni sudo |
-| Carpetas | `~/Projects/factoria-agentes` (este repo) y `~/Projects/pi-equipo`, una junto a la otra. Si pi-equipo está en otra ruta, usa `--pi-equipo` |
+| Repo | Clonado, por ejemplo, en `~/Projects/pi-equipo` (puede estar en cualquier ruta) |
 | Node.js | 22 o superior, instalado con **nvm** (npm debe instalar dentro de tu usuario; con Node del sistema el script se para) |
 | Claude | Suscripción Pro o Max a tu nombre |
 | Perfil `jira-bitbucket` | `acli` (Atlassian CLI) en `~/.local/bin` y `~/.bitbucket_token` con permisos `repository` y `pullrequest` (`chmod 600`) |
@@ -16,14 +16,13 @@ Guía completa de `scripts/instalar_equipo.sh`. Para un resumen, mira el [README
 ## Instalar
 
 ```bash
-bash ~/Projects/factoria-agentes/scripts/instalar_equipo.sh [opciones]
+bash ~/Projects/pi-equipo/scripts/instalar_equipo.sh [opciones]
 ```
 
 | Opción | Efecto |
 |---|---|
 | `--perfil jira-bitbucket\|github` | Perfil por defecto de tu máquina (por defecto `jira-bitbucket`). Cada proyecto puede usar otro |
 | `--actualizar` | Ejecuta `pi update --all` (Pi y sus extensiones) aunque ya estén instalados |
-| `--pi-equipo RUTA` | Carpeta de pi-equipo, o variable `PI_EQUIPO_PATH` |
 | `-h` | Ayuda |
 
 Es idempotente: puedes repetirlo cuando quieras. En una reinstalación reutiliza tu usuario y tu email sin preguntar.
@@ -35,7 +34,7 @@ Al terminar, abre una Terminal **nueva** (o ejecuta `. ~/.equipo.env`) y conecta
 1. **Node.js**: comprueba la versión y que npm no necesite sudo.
 2. **Red de la empresa**: detecta el proxy (`HTTPS_PROXY` o la configuración de npm) y prueba que Node conecta por HTTPS al registro de npm. Si falla, prueba `--use-system-ca` y, después, un paquete de certificados exportado del sistema (`~/.corp-ca-bundle.pem`). La prueba va contra npm porque la red de la empresa bloquea otros dominios, como `pi.dev`.
 3. **Pi**: lo instala con npm si falta y exige la versión 1.4 o superior.
-4. **pi-equipo**: `pi install` sobre la carpeta (queda en `~/.pi/agent/settings.json`).
+4. **pi-equipo**: `pi install` sobre la raíz del repo (queda en `~/.pi/agent/settings.json`).
 5. **Identidad**: usuario (tu etiqueta será `agentes-<usuario>`) y email corporativo.
 6. **Entorno**: escribe `~/.equipo.env` y lo carga desde `~/.zshenv`, `~/.bashrc` y `~/.profile` (en macOS solo crea `.bashrc` y `.profile` si ya existen).
 7. **Comandos**: crea `~/.local/bin/equipo` (arranca T3) y `~/.local/bin/nuevo-proyecto`.
@@ -67,9 +66,8 @@ cd ~/Projects/mi-pool && equipo                                 # arranca T3
 ## Actualizar
 
 ```bash
-cd ~/Projects/factoria-agentes && git pull
 cd ~/Projects/pi-equipo && git pull
-bash ~/Projects/factoria-agentes/scripts/instalar_equipo.sh --actualizar
+bash ~/Projects/pi-equipo/scripts/instalar_equipo.sh --actualizar
 ```
 
 ## Problemas habituales
@@ -98,3 +96,7 @@ rm -f ~/.equipo.env ~/.equipo.env.bak
 ```
 
 Pi y T3 se quedan instalados (`npm uninstall -g @earendil-works/pi-coding-agent` para quitar Pi).
+
+## Si venías de `factoria-agentes`
+
+Ese repo ya no existe: sus perfiles y scripts están ahora en `perfiles/` y `scripts/` de este. Haz `git pull` en `pi-equipo` y ejecuta de nuevo el instalador: regenera el bloque de `~/.equipo.env` (que apuntaba a `~/Projects/factoria-agentes`) y los comandos `equipo` y `nuevo-proyecto`. Tus proyectos no cambian. Después puedes borrar la carpeta `~/Projects/factoria-agentes`.

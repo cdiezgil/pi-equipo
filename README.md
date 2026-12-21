@@ -11,7 +11,37 @@ Extensión de Pi para trabajar con un equipo de agentes: **coordinador, analista
   2. Al terminar cada respuesta, revisa `git status`. Si el agente ha cambiado algo prohibido por otra vía (por ejemplo con `bash`), le obliga a deshacerlo. Si no lo consigue tras 2 intentos, te avisa.
 - Ningún rol puede reescribir su propio alcance (`.pi/alcance.txt`).
 
-## Instalación
+## Equipo completo: perfiles, instalador y T3
+
+Este repo trae la extensión (`src/`), los **perfiles** de roles (`perfiles/`) y los scripts para instalarlo todo (`scripts/`).
+
+| Carpeta | Para qué |
+|---|---|
+| `perfiles/jira-bitbucket/` | Proyectos con tareas en **Jira** y código en **Bitbucket** (el del equipo) |
+| `perfiles/github/` | Proyectos con tareas en **GitHub Issues** y código en GitHub |
+| `scripts/` | `instalar_equipo.sh`, `nuevo-proyecto.sh`, `start_t3.sh` |
+
+Cada perfil tiene un `<rol>.md` por rol (coordinador, analista, programador, cyber y qa), unas convenciones comunes (`_*.md`) y un `equipo.json` con el modelo, el razonamiento y qué puede escribir cada rol. `_t3.md` adapta los avisos de tmux (`avisar.sh`) a T3: el coordinador lanza cada rol en un hilo con `delegate_task` y se despierta cuando termina.
+
+**Instalar (una vez por persona):** `bash ~/Projects/pi-equipo/scripts/instalar_equipo.sh`. Detalle, opciones y problemas habituales en [INSTALACION.md](INSTALACION.md).
+
+### Uso
+
+```bash
+nuevo-proyecto mi-pool --perfil jira-bitbucket --jira PRDMP     # una vez por proyecto
+cd ~/Projects/mi-pool && equipo                                  # arranca T3
+```
+
+En T3: abre un hilo con Pi, `/rol coordinador`, cuéntale la feature y dale el OK. A partir de ahí el coordinador lanza al resto. Tú solo intervienes en `needs-human` y al integrar el PR validado.
+
+### Reglas del equipo
+
+- **Cada persona tiene su etiqueta** (`agentes-<usuario>`): tus agentes solo ven tus tareas.
+- **Los agentes actúan con tu identidad** (Jira, Bitbucket y tu suscripción de Claude): todo lo que hagan queda a tu nombre.
+- **Nadie salvo el humano integra**: los agentes terminan en un PR validado por QA y Cyber.
+- **Los prompts se cambian por PR** en este repo, revisados por el equipo.
+
+## Instalar solo la extensión
 
 Necesitas Pi 1.4 o superior.
 
@@ -24,7 +54,7 @@ Esto la añade a `~/.pi/agent/settings.json` para todos tus proyectos. Para comp
 
 No usa brew, no pide `sudo` y no descarga nada de npm: es válido para un portátil de empresa.
 
-Para instalar todo el conjunto (Pi, pi-equipo, T3 Code y la factoría de roles) usa `instalar_equipo.sh` del repo **factoria-agentes**: `bash ~/Projects/factoria-agentes/scripts/instalar_equipo.sh [--perfil github|jira-bitbucket] [--actualizar]`. Es idempotente y se puede repetir.
+Para instalar todo el conjunto (Pi, esta extensión, T3 Code y los perfiles) usa [`scripts/instalar_equipo.sh`](INSTALACION.md): es idempotente y se puede repetir.
 
 ## Uso
 
@@ -72,7 +102,7 @@ Ponla en `~/.zshrc` y después usa `/alcance issue PROJ-123` o `[issue: PROJ-123
 Si ya tienes una carpeta `agents/` con un `.md` por rol y convenciones comunes (`_jira.md`, `_bitbucket.md`…), pi-equipo la usa tal cual. Apunta `PI_EQUIPO_DIR` a esa carpeta y pasa a ocurrir esto:
 
 - Cada `<rol>.md` es un rol. Los ficheros que empiezan por `_` se añaden a **todos** los roles, igual que hacían los `--append-system-prompt`.
-- `agents/equipo.json` fija por rol el modelo, el razonamiento y qué puede escribir (sustituye a `modelo_de_rol()` del script). Tienes ejemplos en el repo factoria-agentes.
+- `agents/equipo.json` fija por rol el modelo, el razonamiento y qué puede escribir (sustituye a `modelo_de_rol()` del script). Tienes ejemplos en `perfiles/`.
 - Los roles de serie del paquete no se cargan: solo los tuyos.
 - Con una clave de Jira (`PRDMP-123`), `/alcance issue PRDMP-123` usa `acli` directamente y lee el bloque de código `alcance` de la descripción o de los comentarios.
 - La comprobación con git ignora `graphify-out/` y lo que añadas a `"ignorar"`.
@@ -90,7 +120,7 @@ BB_REPO=mutuactivos
 pi-equipo los carga como variables de entorno al abrir la sesión, así que `acli` y tus scripts los ven igual que con tmux. También se añaden al system prompt. Por seguridad, un repo solo puede fijar `JIRA_PROJECT`, `BB_WORKSPACE`, `BB_REPO`, `GITHUB_REPO`, `GH_REPO`, `AGENTS_LABEL`, `EQUIPO_COMUNES` y `EQUIPO_PERFIL`.
 
 `EQUIPO_COMUNES` elige qué convenciones de la factoría usa el proyecto, y así el mismo equipo sirve para GitHub o para Jira:
-`EQUIPO_COMUNES=_github.md,_alcance.md` o `EQUIPO_COMUNES=_jira.md,_github.md,_alcance.md`. `nuevo-proyecto.sh` (en factoria-agentes) lo genera según el perfil. Para permitir otras, añade `"variablesProyecto": [...]` a `equipo.json`.
+`EQUIPO_COMUNES=_github.md,_alcance.md` o `EQUIPO_COMUNES=_jira.md,_github.md,_alcance.md`. `nuevo-proyecto.sh` (en `scripts/`) lo genera según el perfil. Para permitir otras, añade `"variablesProyecto": [...]` a `equipo.json`.
 
 ### Varias personas en el mismo repo
 
@@ -105,16 +135,16 @@ pi-equipo rellena `EQUIPO_USUARIO` con tu usuario de GitHub (`gh api user`), o c
 ### Estructura recomendada
 
 ```
-~/Projects/factoria-agentes/   una para todos los proyectos
+~/Projects/pi-equipo/          una para todos los proyectos
 ├── scripts/
-└── agents/                    roles, _*.md comunes, equipo.json
+└── perfiles/                  roles, _*.md comunes, equipo.json
 
 ~/Projects/<proyecto>/         cada repo, solo lo suyo
 ├── AGENTS.md, DESIGN.md       Pi los lee solo
 └── .pi/proyecto.env           clave de Jira, workspace y repo de Bitbucket
 ```
 
-Los scripts de instalación y de alta de proyectos están en el repo **factoria-agentes** (`scripts/`).
+Los scripts de instalación y de alta de proyectos están en `scripts/` de este repo.
 
 ### Conectar con Claude
 
@@ -122,7 +152,7 @@ Cada persona usa su suscripción de Claude: en `pi`, `/login` → Anthropic. No 
 
 ## Perfiles: varias factorías en una
 
-`PI_EQUIPO_DIR` puede apuntar a una carpeta con varios perfiles (por ejemplo `github/` y `jira-bitbucket/`, cada uno con su `equipo.json`). El perfil se elige con `EQUIPO_PERFIL`: por defecto en `~/.zshenv` y por proyecto en `.pi/proyecto.env`. Así la misma persona usa el perfil de Jira en los proyectos del equipo y el de GitHub en los suyos. La factoría del equipo está en el repo **factoria-agentes**, con los scripts de instalación (`instalar_equipo.sh`, `nuevo-proyecto.sh`).
+`PI_EQUIPO_DIR` puede apuntar a una carpeta con varios perfiles (por ejemplo `github/` y `jira-bitbucket/`, cada uno con su `equipo.json`). El perfil se elige con `EQUIPO_PERFIL`: por defecto en `~/.zshenv` y por proyecto en `.pi/proyecto.env`. Así la misma persona usa el perfil de Jira en los proyectos del equipo y el de GitHub en los suyos. Los perfiles del equipo están en `perfiles/` de este repo; los scripts de instalación, en `scripts/` (`instalar_equipo.sh`, `nuevo-proyecto.sh`).
 
 ## Personalizar los roles
 
