@@ -15,7 +15,7 @@ writeFileSync(
 	join(dir, "equipo.json"),
 	JSON.stringify({
 		comunes: ["_jira.md", "_bitbucket.md", "_avisos.md"],
-		porDefecto: { modelo: "azure-foundry/claude-sonnet-4-6", razonamiento: "medium", escritura: "ninguna" },
+		porDefecto: { modelo: "anthropic/claude-sonnet-4-6", razonamiento: "medium", escritura: "ninguna" },
 		roles: { programador: { razonamiento: "high", escritura: "alcance" }, qa: { escritura: "alcance", alcance: ["AGENTS.md", "docs/**"] } },
 	}),
 );
@@ -26,7 +26,7 @@ const roles = cargaRoles(dir, false);
 assert.deepEqual([...roles.keys()].sort(), ["programador", "qa"], "solo los roles de la carpeta, sin los de serie ni los _*.md");
 const qa = roles.get("qa")!;
 assert.equal(qa.descripcion, "Validador QA");
-assert.equal(qa.modelo, "azure-foundry/claude-sonnet-4-6");
+assert.equal(qa.modelo, "anthropic/claude-sonnet-4-6");
 assert.equal(qa.razonamiento, "medium");
 assert.equal(qa.escritura, "alcance");
 assert.deepEqual(qa.alcanceFijo, ["AGENTS.md", "docs/**"]);

@@ -20,9 +20,11 @@ Necesitas Pi 1.4 o superior.
 pi install ~/pi-equipo
 ```
 
-Esto la añade a `~/.pi/agent/settings.json` para todos tus proyectos. Para comprobarlo, ejecuta `pi` y escribe `/rol`: debe listar los cinco roles.
+Esto la añade a `~/.pi/agent/settings.json` para todos tus proyectos. Para comprobarlo, ejecuta `pi` y escribe `/rol`: debe listar los cinco roles de serie.
 
-En el MacBook del trabajo no necesita nada más: no usa brew, no pide `sudo` y no descarga nada de npm.
+No usa brew, no pide `sudo` y no descarga nada de npm: es válido para un portátil de empresa.
+
+Para instalar todo el conjunto (Pi, pi-equipo, T3 Code y la factoría de roles) usa `instalar_equipo.sh` del repo **factoria-agentes**: `bash ~/Projects/factoria-agentes/scripts/instalar_equipo.sh [--perfil github|jira-bitbucket] [--actualizar]`. Es idempotente y se puede repetir.
 
 ## Uso
 
@@ -65,7 +67,7 @@ export PI_ALCANCE_CMD='jira issue view {id} --plain --comments 50'
 
 Ponla en `~/.zshrc` y después usa `/alcance issue PROJ-123` o `[issue: PROJ-123]`.
 
-## Con tu factoría (Jira + Bitbucket + Azure Foundry)
+## Con tu factoría (Jira + Bitbucket)
 
 Si ya tienes una carpeta `agents/` con un `.md` por rol y convenciones comunes (`_jira.md`, `_bitbucket.md`…), pi-equipo la usa tal cual. Apunta `PI_EQUIPO_DIR` a esa carpeta y pasa a ocurrir esto:
 
@@ -85,7 +87,7 @@ BB_WORKSPACE=mutuamm
 BB_REPO=mutuactivos
 ```
 
-pi-equipo los carga como variables de entorno al abrir la sesión, así que `acli` y tus scripts los ven igual que con tmux. También se añaden al system prompt. Por seguridad, un repo solo puede fijar `JIRA_PROJECT`, `BB_WORKSPACE`, `BB_REPO`, `GH_REPO`, `AGENTS_LABEL` y `EQUIPO_COMUNES`.
+pi-equipo los carga como variables de entorno al abrir la sesión, así que `acli` y tus scripts los ven igual que con tmux. También se añaden al system prompt. Por seguridad, un repo solo puede fijar `JIRA_PROJECT`, `BB_WORKSPACE`, `BB_REPO`, `GITHUB_REPO`, `GH_REPO`, `AGENTS_LABEL`, `EQUIPO_COMUNES` y `EQUIPO_PERFIL`.
 
 `EQUIPO_COMUNES` elige qué convenciones de la factoría usa el proyecto, y así el mismo equipo sirve para GitHub o para Jira:
 `EQUIPO_COMUNES=_github.md,_alcance.md` o `EQUIPO_COMUNES=_jira.md,_github.md,_alcance.md`. `nuevo-proyecto.sh` (en factoria-agentes) lo genera según el perfil. Para permitir otras, añade `"variablesProyecto": [...]` a `equipo.json`.
@@ -104,7 +106,7 @@ pi-equipo rellena `EQUIPO_USUARIO` con tu usuario de GitHub (`gh api user`), o c
 
 ```
 ~/Projects/factoria-agentes/   una para todos los proyectos
-├── start_t3_foundry.sh
+├── scripts/
 └── agents/                    roles, _*.md comunes, equipo.json
 
 ~/Projects/<proyecto>/         cada repo, solo lo suyo
@@ -114,9 +116,13 @@ pi-equipo rellena `EQUIPO_USUARIO` con tu usuario de GitHub (`gh api user`), o c
 
 Los scripts de instalación y de alta de proyectos están en el repo **factoria-agentes** (`scripts/`).
 
+### Conectar con Claude
+
+Cada persona usa su suscripción de Claude: en `pi`, `/login` → Anthropic. No hace falta configurar proveedores ni claves.
+
 ## Perfiles: varias factorías en una
 
-`PI_EQUIPO_DIR` puede apuntar a una carpeta con varios perfiles (por ejemplo `github/` y `jira-bitbucket/`, cada uno con su `equipo.json`). El perfil se elige con `EQUIPO_PERFIL`: por defecto en `~/.zshenv` y por proyecto en `.pi/proyecto.env`. Así la misma persona usa el perfil de Jira en los proyectos del equipo y el de GitHub en los suyos. La factoría del equipo está en el repo **factoria-agentes**, con los scripts de instalación (`instalar_equipo.sh`, `instalar_foundry.sh`, `nuevo-proyecto.sh`).
+`PI_EQUIPO_DIR` puede apuntar a una carpeta con varios perfiles (por ejemplo `github/` y `jira-bitbucket/`, cada uno con su `equipo.json`). El perfil se elige con `EQUIPO_PERFIL`: por defecto en `~/.zshenv` y por proyecto en `.pi/proyecto.env`. Así la misma persona usa el perfil de Jira en los proyectos del equipo y el de GitHub en los suyos. La factoría del equipo está en el repo **factoria-agentes**, con los scripts de instalación (`instalar_equipo.sh`, `nuevo-proyecto.sh`).
 
 ## Personalizar los roles
 
@@ -148,7 +154,7 @@ El nombre del rol es el nombre del fichero (`cyber.md` → `/rol cyber`). Puedes
 
 ## Los estados del flujo (roles de serie)
 
-Los roles de serie usan estas etiquetas de GitHub. Si usas otras, cámbialas en los prompts:
+Los roles de serie son un equipo básico para GitHub y sirven para probar la extensión (`revisor` es el validador de código). Con la factoría se sustituyen por los de su perfil, que tienen `qa` en lugar de `revisor`. Los roles de serie usan estas etiquetas de GitHub. Si usas otras, cámbialas en los prompts:
 
 `estado:analisis` → `estado:desarrollo` → `estado:validacion` → `estado:listo`, y `estado:dependiente-humano` cuando se llega a 3 vueltas o al analista le falta contexto.
 
